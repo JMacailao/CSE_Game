@@ -154,6 +154,22 @@
 .m180-linkbtn { border: 2px solid var(--line); background: var(--surface); border-radius: 10px; min-height: 40px; padding: 0 12px; font-weight: 700; font-size: 14px; }
 .m180-acct-err { margin: 10px 0 0 !important; font-size: 13px; color: var(--bad); }
 
+.m180-acct-info { margin: 10px 0 0 !important; font-size: 13px; color: var(--good); font-weight: 700; }
+.m180-or { display: flex; align-items: center; gap: 10px; margin: 14px 0 10px; font-size: 12px; font-weight: 700; color: var(--ink-soft); }
+.m180-or::before, .m180-or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.m180-eform label { display: block; font-size: 13px; font-weight: 700; margin: 0 0 10px; }
+.m180-eform input {
+  display: block; width: 100%; min-height: 48px; margin-top: 4px; padding: 0 12px;
+  border: 2px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink);
+  font: inherit; font-size: 16px; -webkit-user-select: text; user-select: text;
+}
+.m180-eform input:focus { border-color: var(--ink); outline: none; }
+.m180-pw { position: relative; display: block; }
+.m180-pw input { padding-right: 70px; }
+.m180-pw button { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); margin-top: 2px; min-height: 36px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; font-weight: 700; font-size: 13px; color: var(--ink-soft); }
+.m180-eform .btn-row .btn { padding: 14px 8px; font-size: 16px; }
+.m180-forgot { display: block; margin: 10px auto 0; min-height: 40px; padding: 0 10px; border: 0; background: transparent; font-weight: 700; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; color: var(--ink); }
+
 /* Review list */
 .m180-revbtn { margin-top: 10px; }
 .m180-rtog {

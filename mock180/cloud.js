@@ -10,14 +10,14 @@
 
   var cloud = D.cloud = {
     available: !!(cfg && cfg.apiKey),
-    ready: false, user: null, status: "", error: "",
+    ready: false, user: null, status: "", error: "", info: "",
     signIn: function () {}, signOut: function () {},
     onAdd: function () {}, onRemove: function () {}, onClear: function () {}
   };
   if (!cloud.available) return;
 
   function notify() { if (typeof D.onCloudChange === "function") D.onCloudChange(); }
-  function setStatus(s, err) { cloud.status = s; cloud.error = err || ""; notify(); }
+  function setStatus(s, err, info) { cloud.status = s; cloud.error = err || ""; cloud.info = info || ""; notify(); }
   function loadLocal() { try { return JSON.parse(localStorage.getItem(REVIEW_KEY)) || []; } catch (e) { return []; } }
   function saveLocal(list) { try { localStorage.setItem(REVIEW_KEY, JSON.stringify(list)); } catch (e) { /* ignore */ } }
   function loadScript(src) {
@@ -36,6 +36,14 @@
     if (c === "auth/unauthorized-domain") return "This website is not yet allowed to sign in. Add it under Firebase Authentication → Settings → Authorized domains.";
     if (c === "auth/operation-not-allowed") return "Google sign-in is not turned on in Firebase Authentication yet.";
     if (c === "auth/network-request-failed" || c === "unavailable") return "No internet connection. Your list is still saved on this phone.";
+    if (c === "auth/invalid-email") return "That email address doesn't look right.";
+    if (c === "auth/missing-password") return "Please enter your password.";
+    if (c === "auth/invalid-credential" || c === "auth/wrong-password" || c === "auth/user-not-found" || c === "auth/invalid-login-credentials")
+      return "Wrong email or password. If you don't have an account yet, tap Create account. If you forgot your password, tap Forgot password.";
+    if (c === "auth/email-already-in-use") return "An account with this email already exists. Tap Sign in instead, or Forgot password.";
+    if (c === "auth/weak-password") return "Password is too short. Use at least 6 characters.";
+    if (c === "auth/too-many-requests") return "Too many tries. Please wait a few minutes, or reset your password.";
+    if (c === "auth/account-exists-with-different-credential") return "This email is already used with another sign-in method. Try Sign in with Google.";
     if (c === "permission-denied") return "Firestore refused access. Check the security rules.";
     return (e && e.message) || "Something went wrong.";
   }
@@ -89,6 +97,23 @@
       if (e && (e.code === "auth/popup-blocked" || e.code === "auth/operation-not-supported-in-this-environment")) return auth.signInWithRedirect(provider);
       setStatus(cloud.user ? "synced" : "", friendly(e));
     });
+  };
+  // Email + password accounts
+  function emailAction(fn, busy) {
+    if (!auth) return Promise.reject();
+    setStatus(busy);
+    return fn().catch(function (e) { setStatus("", friendly(e)); throw e; });
+  }
+  cloud.signInEmail = function (email, pw) {
+    return emailAction(function () { return auth.signInWithEmailAndPassword(email.trim(), pw); }, "signing-in");
+  };
+  cloud.signUpEmail = function (email, pw) {
+    return emailAction(function () { return auth.createUserWithEmailAndPassword(email.trim(), pw); }, "signing-in");
+  };
+  cloud.resetPassword = function (email) {
+    if (!email || !email.trim()) { setStatus("", "Type your email address first, then tap Forgot password."); return Promise.reject(); }
+    return emailAction(function () { return auth.sendPasswordResetEmail(email.trim()); }, "sending")
+      .then(function () { setStatus("", "", "If an account exists for " + email.trim() + ", a password reset link was sent. Check your inbox and spam folder."); });
   };
   cloud.signOut = function () {
     if (!auth) return;

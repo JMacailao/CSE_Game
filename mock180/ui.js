@@ -70,20 +70,42 @@
       h += '<p class="m180-acct-t">Sign in to save your Review List online and open it on any phone or computer.</p>' +
         '<button class="m180-gbtn" type="button" id="m180SignIn"' + (c.status === "signing-in" ? " disabled" : "") + '>' +
         '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>' +
-        "<span>" + (c.status === "signing-in" ? "Signing in…" : "Sign in with Google") + "</span></button>";
+        "<span>" + (c.status === "signing-in" ? "Signing in…" : "Sign in with Google") + "</span></button>" +
+        '<div class="m180-or"><span>or use email</span></div>' +
+        '<form class="m180-eform" id="m180EForm" novalidate>' +
+          '<label>Email<input type="email" id="m180Email" autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false" value="' + esc(acct.email) + '"></label>' +
+          '<label>Password<span class="m180-pw"><input type="password" id="m180Pw" autocomplete="current-password" minlength="6">' +
+            '<button type="button" id="m180PwShow" aria-label="Show password">Show</button></span></label>' +
+          '<div class="btn-row"><button class="btn" type="submit" id="m180ESignIn"' + (c.status ? " disabled" : "") + ">Sign in</button>" +
+          '<button class="btn alt" type="button" id="m180ESignUp"' + (c.status ? " disabled" : "") + ">Create account</button></div>" +
+          '<button class="m180-forgot" type="button" id="m180Forgot"' + (c.status ? " disabled" : "") + ">" + (c.status === "sending" ? "Sending…" : "Forgot password?") + "</button>" +
+        "</form>";
     } else {
       var st = c.status === "syncing" ? "Syncing…" : c.status === "error" ? "Not synced" : "Review List saved online ✓";
       h += '<div class="m180-acct-row">' + (c.user.photo ? '<img src="' + esc(c.user.photo) + '" alt="" referrerpolicy="no-referrer">' : '<span class="m180-avatar">' + esc(c.user.name.charAt(0).toUpperCase()) + "</span>") +
         '<div class="m180-acct-who"><b>' + esc(c.user.name) + '</b><span class="' + (c.status === "error" ? "bad" : "") + '">' + st + "</span></div>" +
         '<button class="m180-linkbtn" type="button" id="m180SignOut">Sign out</button></div>';
     }
-    if (c.error) h += '<p class="m180-acct-err">' + esc(c.error) + "</p>";
+    if (c.error) h += '<p class="m180-acct-err" role="alert">' + esc(c.error) + "</p>";
+    if (c.info) h += '<p class="m180-acct-info" role="status">' + esc(c.info) + "</p>";
     return h + "</div>";
   }
+  var acct = { email: "" };
   function bindAccount() {
     if ($("m180SignIn")) $("m180SignIn").onclick = function () { cloud().signIn(); };
+    if ($("m180EForm")) {
+      var em = $("m180Email"), pw = $("m180Pw");
+      em.oninput = function () { acct.email = em.value; };
+      $("m180PwShow").onclick = function () {
+        var show = pw.type === "password"; pw.type = show ? "text" : "password";
+        this.textContent = show ? "Hide" : "Show"; this.setAttribute("aria-label", show ? "Hide password" : "Show password");
+      };
+      $("m180EForm").onsubmit = function (e) { e.preventDefault(); acct.email = em.value; cloud().signInEmail(em.value, pw.value).catch(function () {}); };
+      $("m180ESignUp").onclick = function () { acct.email = em.value; cloud().signUpEmail(em.value, pw.value).catch(function () {}); };
+      $("m180Forgot").onclick = function () { acct.email = em.value; cloud().resetPassword(em.value).catch(function () {}); };
+    }
     if ($("m180SignOut")) $("m180SignOut").onclick = function () {
-      dialog("Sign out? Your Review List stays saved in your Google account and comes back when you sign in again.", "Sign out", function () { cloud().signOut(); });
+      dialog("Sign out? Your Review List stays saved in your account and comes back when you sign in again.", "Sign out", function () { cloud().signOut(); });
     };
   }
   function saveExamQ(i) { var q = ex.qs[i]; return addReview(q, q.ctx ? ex.ctx[q.ctx] : null, ex.answers[i]); }
