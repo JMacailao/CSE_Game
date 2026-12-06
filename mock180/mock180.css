@@ -135,6 +135,25 @@
 .m180-review details summary { cursor: pointer; color: var(--ink-soft); font-weight: 700; }
 .m180-more { margin: 0 0 18px; }
 
+/* Google account */
+.m180-acct { border: 1px solid var(--line); background: var(--bg); border-radius: 14px; padding: 12px; margin: 0 0 14px; }
+.m180-acct-t { margin: 0 0 10px !important; font-size: 14px; }
+.m180-gbtn {
+  display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 50px;
+  border: 1px solid #747775; border-radius: 999px; background: #fff; color: #1f1f1f; font-weight: 700; font-size: 16px;
+}
+.m180-gbtn svg { width: 20px; height: 20px; }
+.m180-gbtn:disabled { opacity: .6; }
+.m180-acct-row { display: grid; grid-template-columns: 40px 1fr auto; gap: 10px; align-items: center; }
+.m180-acct-row img, .m180-avatar { width: 40px; height: 40px; border-radius: 50%; }
+.m180-avatar { display: grid; place-items: center; background: var(--ink); color: var(--bg); font-weight: 800; }
+.m180-acct-who { min-width: 0; }
+.m180-acct-who b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m180-acct-who span { font-size: 13px; color: var(--good); font-weight: 700; }
+.m180-acct-who span.bad { color: var(--bad); }
+.m180-linkbtn { border: 2px solid var(--line); background: var(--surface); border-radius: 10px; min-height: 40px; padding: 0 12px; font-weight: 700; font-size: 14px; }
+.m180-acct-err { margin: 10px 0 0 !important; font-size: 13px; color: var(--bad); }
+
 /* Review list */
 .m180-revbtn { margin-top: 10px; }
 .m180-rtog {

@@ -46,15 +46,46 @@
   }
   function reviewList() { return load(REVIEW_KEY, []); }
   function inReview(key) { return reviewList().some(function (r) { return r.k === key; }); }
+  function cloud() { return D.cloud || { available: false, onAdd: function () {}, onRemove: function () {}, onClear: function () {} }; }
   function addReview(q, ctxHtml, mine) {
     var list = reviewList(), k = qKey(q);
     if (list.some(function (r) { return r.k === k; })) return false;
-    list.unshift({ k: k, at: Date.now(), mine: mine == null ? null : mine, ctx: ctxHtml || null,
-      q: { topic: q.topic, stem: q.stem, opts: q.opts, ans: q.ans, expl: q.expl, dir: q.dir || "", part: q.part, partName: q.partName } });
+    var item = { k: k, at: Date.now(), mine: mine == null ? null : mine, ctx: ctxHtml || null,
+      q: { topic: q.topic, stem: q.stem, opts: q.opts, ans: q.ans, expl: q.expl, dir: q.dir || "", part: q.part, partName: q.partName } };
+    list.unshift(item);
     store(REVIEW_KEY, list.slice(0, 500));
+    cloud().onAdd(item);
     return true;
   }
-  function removeReview(k) { store(REVIEW_KEY, reviewList().filter(function (r) { return r.k !== k; })); }
+  function removeReview(k) { store(REVIEW_KEY, reviewList().filter(function (r) { return r.k !== k; })); cloud().onRemove(k); }
+  function clearReview() { store(REVIEW_KEY, []); cloud().onClear(); }
+
+  /* ---------- Google account box ---------- */
+  function accountHTML() {
+    var c = cloud();
+    if (!c.available) return "";
+    var h = '<div class="m180-acct">';
+    if (!c.ready) h += '<p class="m180-acct-t">Connecting…</p>';
+    else if (!c.user) {
+      h += '<p class="m180-acct-t">Sign in to save your Review List online and open it on any phone or computer.</p>' +
+        '<button class="m180-gbtn" type="button" id="m180SignIn"' + (c.status === "signing-in" ? " disabled" : "") + '>' +
+        '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>' +
+        "<span>" + (c.status === "signing-in" ? "Signing in…" : "Sign in with Google") + "</span></button>";
+    } else {
+      var st = c.status === "syncing" ? "Syncing…" : c.status === "error" ? "Not synced" : "Review List saved online ✓";
+      h += '<div class="m180-acct-row">' + (c.user.photo ? '<img src="' + esc(c.user.photo) + '" alt="" referrerpolicy="no-referrer">' : '<span class="m180-avatar">' + esc(c.user.name.charAt(0).toUpperCase()) + "</span>") +
+        '<div class="m180-acct-who"><b>' + esc(c.user.name) + '</b><span class="' + (c.status === "error" ? "bad" : "") + '">' + st + "</span></div>" +
+        '<button class="m180-linkbtn" type="button" id="m180SignOut">Sign out</button></div>';
+    }
+    if (c.error) h += '<p class="m180-acct-err">' + esc(c.error) + "</p>";
+    return h + "</div>";
+  }
+  function bindAccount() {
+    if ($("m180SignIn")) $("m180SignIn").onclick = function () { cloud().signIn(); };
+    if ($("m180SignOut")) $("m180SignOut").onclick = function () {
+      dialog("Sign out? Your Review List stays saved in your Google account and comes back when you sign in again.", "Sign out", function () { cloud().signOut(); });
+    };
+  }
   function saveExamQ(i) { var q = ex.qs[i]; return addReview(q, q.ctx ? ex.ctx[q.ctx] : null, ex.answers[i]); }
 
   /* ---------- start panel (inside the Mock Exam tab) ---------- */
@@ -80,7 +111,7 @@
         '<button class="btn alt" id="m180Discard" type="button">Discard</button></div></div>';
     }
     var rl = reviewList().length;
-    h += '<button class="btn" id="m180Full" type="button">Start Full Exam (180 items)</button>' +
+    h += accountHTML() + '<button class="btn" id="m180Full" type="button">Start Full Exam (180 items)</button>' +
       '<button class="btn alt m180-revbtn" id="m180RevOpen" type="button">⚑ My Review List (' + rl + ")</button>" +
       '<h3 class="m180-sub">Per-part exam</h3><p class="best" style="text-align:left;margin:0">Take one part as its own timed exam.</p>' +
       '<div class="m180-parts">' + D.PARTS.map(function (p) {
@@ -99,6 +130,7 @@
 
     $("m180Full").onclick = function () { confirmNew(null); };
     $("m180RevOpen").onclick = openReviewList;
+    bindAccount();
     Array.prototype.forEach.call(box.querySelectorAll(".m180-part"), function (b) {
       b.onclick = function () { confirmNew([b.getAttribute("data-part")]); };
     });
@@ -471,7 +503,7 @@
     $("m180RevBack").onclick = backToPanel;
     if ($("m180RevPractice")) $("m180RevPractice").onclick = function () { confirmNew(["REVIEW"]); };
     if ($("m180RevClear")) $("m180RevClear").onclick = function () {
-      dialog("Remove all " + n + " questions from your review list?", "Clear", function () { store(REVIEW_KEY, []); openReviewList(); });
+      dialog("Remove all " + n + " questions from your review list?", "Clear", function () { clearReview(); openReviewList(); });
     };
     Array.prototype.forEach.call(sec.querySelectorAll(".m180-rtog"), function (b) {
       b.onclick = function () {
@@ -490,6 +522,11 @@
     renderStart();
     var tab = $("mockExamTab");
     if (tab) tab.addEventListener("click", renderStart);
+    // Re-draw when sign-in state or sync status changes.
+    D.onCloudChange = function () {
+      if (!$("setup").classList.contains("hidden")) renderStart();
+      else if (!$("m180v").classList.contains("hidden")) openReviewList();
+    };
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
 })();
