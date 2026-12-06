@@ -10,8 +10,11 @@
 
   // Browsers inside Facebook, Messenger, Instagram, etc. can't do Google sign-in.
   var inApp = /FBAN|FBAV|FB_IAB|Messenger|Instagram|Line\/|MicroMessenger|TikTok|musical_ly|Snapchat|; wv\)/i.test(navigator.userAgent || "");
+  // Opened from the iPhone/iPad Home Screen: Google's sign-in window often can't return here.
+  var isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent || "") || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  var homeApp = isIOS && (navigator.standalone === true || (window.matchMedia && matchMedia("(display-mode: standalone)").matches));
   var cloud = D.cloud = {
-    inApp: inApp,
+    inApp: inApp, homeApp: homeApp,
     available: !!(cfg && cfg.apiKey),
     ready: false, user: null, status: "", error: "", info: "",
     signIn: function () {}, signOut: function () {},
