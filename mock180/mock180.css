@@ -135,6 +135,17 @@
 .m180-review details summary { cursor: pointer; color: var(--ink-soft); font-weight: 700; }
 .m180-more { margin: 0 0 18px; }
 
+/* Review list */
+.m180-revbtn { margin-top: 10px; }
+.m180-rtog {
+  margin: 10px 0 0; min-height: 40px; padding: 0 14px; border-radius: 999px;
+  border: 2px solid var(--line); background: var(--bg); font-weight: 700; font-size: 14px;
+}
+.m180-rtog[aria-pressed="true"] { border-color: var(--bad); background: var(--bad-bg); color: var(--ink); }
+.m180-saved { margin: 0 0 14px; padding: 10px 12px; border-radius: 10px; background: var(--bad-bg); font-weight: 700; }
+.m180-hint { font-size: 13px; color: var(--ink-soft); margin: -4px 0 10px; }
+#m180v .m180-legend { font-size: 13px; }
+
 /* ---------- Generated question content ---------- */
 .m180-fig { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px; overflow-x: auto; }
 .m180-figt { font-size: 14px; font-weight: 800; margin: 0 0 8px; }

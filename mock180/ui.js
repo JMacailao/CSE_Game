@@ -5,7 +5,7 @@
   var D = window.CSE180;
   if (!D || !D.buildExam) return;
 
-  var SAVE_KEY = "cse180-progress", HIST_KEY = "cse180-history";
+  var SAVE_KEY = "cse180-progress", HIST_KEY = "cse180-history", REVIEW_KEY = "cse180-review";
   var FULL_SECONDS = 210 * 60, TARGET = 0.8, LETTERS = "ABCDE";
   var $ = function (id) { return document.getElementById(id); };
   var ex = null, tick = null, lastTick = 0, reviewFilter = "wrong";
@@ -20,12 +20,13 @@
   }
   function fmtMins(s) { var m = Math.round(s / 60); return m >= 60 ? Math.floor(m / 60) + "h" + (m % 60 ? " " + (m % 60) + "m" : "") : m + " min"; }
   function partSeconds(n) { return Math.round(n * FULL_SECONDS / 180 / 60) * 60; }
+  function shuffleArr(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
   function partById(id) { for (var i = 0; i < D.PARTS.length; i++) if (D.PARTS[i].id === id) return D.PARTS[i]; return null; }
 
   /* ---------- screens ---------- */
   var appScreens = ["setup", "game", "results"];
   function showScreen(id) {
-    appScreens.concat(["m180", "m180r"]).forEach(function (s) { var el = $(s); if (el) el.classList.add("hidden"); });
+    appScreens.concat(["m180", "m180r", "m180v"]).forEach(function (s) { var el = $(s); if (el) el.classList.add("hidden"); });
     $(id).classList.remove("hidden");
     window.scrollTo(0, 0);
   }
@@ -36,6 +37,25 @@
     var tab = $("mockExamTab"); if (tab) tab.click();
     renderStart();
   }
+
+  /* ---------- review list (saved across exams) ---------- */
+  function qKey(q) {
+    var t = q.stem + "\u0001" + q.opts[q.ans], h = 0;
+    for (var i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0;
+    return "r" + (h >>> 0).toString(36) + t.length;
+  }
+  function reviewList() { return load(REVIEW_KEY, []); }
+  function inReview(key) { return reviewList().some(function (r) { return r.k === key; }); }
+  function addReview(q, ctxHtml, mine) {
+    var list = reviewList(), k = qKey(q);
+    if (list.some(function (r) { return r.k === k; })) return false;
+    list.unshift({ k: k, at: Date.now(), mine: mine == null ? null : mine, ctx: ctxHtml || null,
+      q: { topic: q.topic, stem: q.stem, opts: q.opts, ans: q.ans, expl: q.expl, dir: q.dir || "", part: q.part, partName: q.partName } });
+    store(REVIEW_KEY, list.slice(0, 500));
+    return true;
+  }
+  function removeReview(k) { store(REVIEW_KEY, reviewList().filter(function (r) { return r.k !== k; })); }
+  function saveExamQ(i) { var q = ex.qs[i]; return addReview(q, q.ctx ? ex.ctx[q.ctx] : null, ex.answers[i]); }
 
   /* ---------- start panel (inside the Mock Exam tab) ---------- */
   function buildStart() {
@@ -59,7 +79,9 @@
         '<div class="btn-row"><button class="btn" id="m180Resume" type="button">Resume</button>' +
         '<button class="btn alt" id="m180Discard" type="button">Discard</button></div></div>';
     }
+    var rl = reviewList().length;
     h += '<button class="btn" id="m180Full" type="button">Start Full Exam (180 items)</button>' +
+      '<button class="btn alt m180-revbtn" id="m180RevOpen" type="button">⚑ My Review List (' + rl + ")</button>" +
       '<h3 class="m180-sub">Per-part exam</h3><p class="best" style="text-align:left;margin:0">Take one part as its own timed exam.</p>' +
       '<div class="m180-parts">' + D.PARTS.map(function (p) {
         return '<button class="m180-part" type="button" data-part="' + p.id + '"><span class="pid">' + p.id + '</span><span class="pn">' + esc(p.name) +
@@ -76,6 +98,7 @@
     box.innerHTML = h;
 
     $("m180Full").onclick = function () { confirmNew(null); };
+    $("m180RevOpen").onclick = openReviewList;
     Array.prototype.forEach.call(box.querySelectorAll(".m180-part"), function (b) {
       b.onclick = function () { confirmNew([b.getAttribute("data-part")]); };
     });
@@ -93,17 +116,30 @@
 
   /* ---------- exam state ---------- */
   function startExam(parts) {
-    var qs;
-    try { qs = D.buildExam(parts); } catch (e) { alert("Sorry, the exam could not be generated. Please try again."); return; }
-    var p = parts && partById(parts[0]);
+    var qs, isRev = parts && parts[0] === "REVIEW";
+    if (isRev) {
+      var list = reviewList();
+      if (!list.length) { renderStart(); return; }
+      qs = shuffleArr(list.map(function (r, i) {
+        var q = JSON.parse(JSON.stringify(r.q));
+        if (r.ctx) q.ctx = { id: "rv" + i, html: r.ctx };
+        return q;
+      }));
+      // keep questions of the same part together, in part order
+      var ord = D.PARTS.map(function (p) { return p.id; });
+      qs.sort(function (a, b) { return ord.indexOf(a.part) - ord.indexOf(b.part); });
+    } else {
+      try { qs = D.buildExam(parts); } catch (e) { alert("Sorry, the exam could not be generated. Please try again."); return; }
+    }
+    var p = !isRev && parts && partById(parts[0]);
     // Keep each shared figure/passage once; questions point to it by id.
     var ctx = {};
     qs.forEach(function (q) { if (q.ctx) { ctx[q.ctx.id] = q.ctx.html; q.ctx = q.ctx.id; } });
     ex = {
-      label: p ? "Part " + p.id + ": " + p.name : "Full Mock Exam (180 items)",
+      label: isRev ? "Review List Practice (" + qs.length + " items)" : p ? "Part " + p.id + ": " + p.name : "Full Mock Exam (180 items)",
       parts: parts, qs: qs, ctx: ctx,
       answers: qs.map(function () { return null; }), flags: qs.map(function () { return false; }),
-      cur: 0, total: p ? partSeconds(qs.length) : FULL_SECONDS, started: Date.now()
+      cur: 0, total: isRev ? Math.max(60, partSeconds(qs.length)) : p ? partSeconds(qs.length) : FULL_SECONDS, started: Date.now()
     };
     ex.remaining = ex.total;
     save();
@@ -139,6 +175,9 @@
     var res = document.createElement("section");
     res.id = "m180r"; res.className = "hidden";
     main.appendChild(res);
+    var rv = document.createElement("section");
+    rv.id = "m180v"; rv.className = "hidden";
+    main.appendChild(rv);
 
     $("m180Exit").onclick = function () {
       save();
@@ -294,7 +333,7 @@
     $("m180Submit").onclick = function () {
       var blank = n - answered;
       dialog((blank ? "You still have <b>" + blank + " unanswered</b> question" + (blank > 1 ? "s" : "") + ". " : "All questions answered. ") +
-        (flagged ? "You flagged " + flagged + " for review. " : "") + "Submit and see your score?", "Submit", finish);
+        (flagged ? "Your " + flagged + " flagged question" + (flagged > 1 ? "s" : "") + " will be saved to your Review List. " : "") + "Submit and see your score?", "Submit", finish);
     };
     var cur = s.querySelector(".cur"); if (cur) cur.scrollIntoView({ block: "center" });
   }
@@ -310,7 +349,9 @@
     });
     ex.score = score; ex.used = ex.total - ex.remaining; ex.done = true;
     var hist = load(HIST_KEY, []);
-    hist.unshift({ label: ex.parts ? "Part " + ex.parts[0] : "Full exam (180)", score: score, n: n, at: Date.now() });
+    ex.savedFlags = 0;
+    ex.flags.forEach(function (f, i) { if (f && saveExamQ(i)) ex.savedFlags++; });
+    hist.unshift({ label: ex.parts ? (ex.parts[0] === "REVIEW" ? "Review list" : "Part " + ex.parts[0]) : "Full exam (180)", score: score, n: n, at: Date.now() });
     store(HIST_KEY, hist.slice(0, 20));
     localStorage.removeItem(SAVE_KEY);
     reviewFilter = score === n ? "all" : "wrong";
@@ -332,7 +373,12 @@
     }
     var wrong = 0, flagged = 0;
     ex.qs.forEach(function (q, i) { if (ex.answers[i] !== q.ans) wrong++; if (ex.flags[i]) flagged++; });
+    var isRev = ex.parts && ex.parts[0] === "REVIEW";
+    if (ex.savedFlags) h += '<p class="m180-saved">⚑ ' + ex.savedFlags + " flagged question" + (ex.savedFlags > 1 ? "s were" : " was") + " saved to your Review List.</p>";
     h += "<h2>Review answers</h2>" +
+      '<p class="m180-hint">Tap <b>⚑ Save to review</b> on any question to keep it in your Review List.</p>' +
+      (isRev ? '<button class="btn alt m180-more" type="button" id="m180DropRight">Remove the ' + (n - wrong) + " I got right from Review List</button>"
+             : (wrong ? '<button class="btn alt m180-more" type="button" id="m180SaveWrong">⚑ Save all ' + wrong + " wrong/blank to Review List</button>" : "")) +
       '<div class="m180-filters" id="m180Filters">' +
         '<button type="button" data-f="wrong">Wrong/blank (' + wrong + ")</button>" +
         '<button type="button" data-f="flag">Flagged (' + flagged + ")</button>" +
@@ -344,6 +390,14 @@
       b.onclick = function () { reviewFilter = b.getAttribute("data-f"); renderReview(); };
     });
     $("m180Again").onclick = function () { startExam(ex.parts); };
+    if ($("m180SaveWrong")) $("m180SaveWrong").onclick = function () {
+      var c = 0; ex.qs.forEach(function (q, i) { if (ex.answers[i] !== q.ans && saveExamQ(i)) c++; });
+      this.textContent = "✓ Saved " + c + " new question" + (c === 1 ? "" : "s") + " to Review List"; this.disabled = true; renderReview();
+    };
+    if ($("m180DropRight")) $("m180DropRight").onclick = function () {
+      ex.qs.forEach(function (q, i) { if (ex.answers[i] === q.ans) removeReview(qKey(q)); });
+      this.textContent = "✓ Removed. " + reviewList().length + " left in Review List"; this.disabled = true; renderReview();
+    };
     $("m180Back").onclick = function () { ex = null; backToPanel(); };
     renderReview();
   }
@@ -363,10 +417,70 @@
         '<div class="st">' + q.stem + "</div>" +
         '<p class="ans you ' + (ok ? "" : "no") + '">Your answer: <b>' + (a == null ? "(blank)" : LETTERS[a] + ") " + q.opts[a]) + "</b>" + (ok ? " ✓" : "") + "</p>" +
         (ok ? "" : '<p class="ans">Correct: <b>' + LETTERS[q.ans] + ") " + q.opts[q.ans] + "</b></p>") +
-        (q.expl ? '<p class="ex">' + q.expl + "</p>" : "") + "</li>";
+        (q.expl ? '<p class="ex">' + q.expl + "</p>" : "") + revToggle(qKey(q), i) + "</li>";
     }).join("") : '<li class="s">Nothing to show here.</li>';
+    bindToggles($("m180Review"), function (b) { saveExamQ(+b.getAttribute("data-i")); });
     $("m180More").innerHTML = idx.length > limit ? '<button class="btn alt m180-more" type="button" id="m180MoreBtn">Show more (' + (idx.length - limit) + " left)</button>" : "";
     if ($("m180MoreBtn")) $("m180MoreBtn").onclick = function () { renderReview(limit + 30); };
+  }
+
+  function revToggle(k, i) {
+    var on = inReview(k);
+    return '<button type="button" class="m180-rtog" data-k="' + k + '" data-i="' + i + '" aria-pressed="' + on + '">' + (on ? "⚑ Saved to review" : "⚑ Save to review") + "</button>";
+  }
+  function bindToggles(root, onAdd) {
+    Array.prototype.forEach.call(root.querySelectorAll(".m180-rtog"), function (b) {
+      b.onclick = function () {
+        var k = b.getAttribute("data-k");
+        if (inReview(k)) removeReview(k); else onAdd(b);
+        var on = inReview(k);
+        b.setAttribute("aria-pressed", on); b.textContent = on ? "⚑ Saved to review" : "⚑ Save to review";
+      };
+    });
+  }
+
+  /* ---------- review list screen ---------- */
+  function openReviewList() {
+    stopClock();
+    var sec = $("m180v");
+    var list = reviewList(), n = list.length;
+    var counts = {};
+    list.forEach(function (r) { counts[r.q.part] = (counts[r.q.part] || 0) + 1; });
+    var h = '<h1 style="font-size:26px">⚑ My Review List</h1>' +
+      '<p class="sub" style="margin-bottom:14px">Questions you flagged or saved. Study the answers, then practice them again.</p>';
+    if (!n) {
+      h += '<div class="detail"><p style="margin:0">Your review list is empty.</p><p class="m180-hint" style="margin:8px 0 0">During an exam, tap <b>⚑ Flag</b> on a question; flagged questions are saved here when you submit. On the results screen you can also tap <b>⚑ Save to review</b> or save all wrong answers.</p></div>';
+    } else {
+      h += '<p class="m180-legend">' + D.PARTS.filter(function (p) { return counts[p.id]; }).map(function (p) { return "<span>Part " + p.id + ": <b>" + counts[p.id] + "</b></span>"; }).join("") + "</p>" +
+        '<button class="btn" type="button" id="m180RevPractice">Practice these ' + n + " question" + (n > 1 ? "s" : "") + " (" + fmtMins(Math.max(60, partSeconds(n))) + ")</button>" +
+        '<ol class="m180-review" style="margin-top:14px">' + list.map(function (r) {
+          var q = r.q;
+          return '<li class="' + (r.mine === q.ans ? "" : r.mine == null ? "s" : "w") + '"><p class="h">Part ' + q.part + " · " + esc(q.topic) + " · saved " + esc(new Date(r.at).toLocaleDateString()) + "</p>" +
+            (r.ctx ? "<details><summary>Show passage / figure</summary>" + r.ctx + "</details>" : "") +
+            '<div class="st">' + q.stem + "</div>" +
+            (r.mine != null && r.mine !== q.ans ? '<p class="ans you no">You answered: <b>' + LETTERS[r.mine] + ") " + q.opts[r.mine] + "</b></p>" : "") +
+            '<p class="ans">Correct: <b>' + LETTERS[q.ans] + ") " + q.opts[q.ans] + "</b></p>" +
+            (q.expl ? '<p class="ex">' + q.expl + "</p>" : "") +
+            '<button type="button" class="m180-rtog" data-k="' + r.k + '" aria-pressed="true">✕ Remove</button></li>';
+        }).join("") + "</ol>" +
+        '<button class="btn alt m180-more" type="button" id="m180RevClear">Clear review list</button>';
+    }
+    h += '<button class="btn alt" type="button" id="m180RevBack">Back</button>';
+    sec.innerHTML = h;
+    showScreen("m180v");
+    $("m180RevBack").onclick = backToPanel;
+    if ($("m180RevPractice")) $("m180RevPractice").onclick = function () { confirmNew(["REVIEW"]); };
+    if ($("m180RevClear")) $("m180RevClear").onclick = function () {
+      dialog("Remove all " + n + " questions from your review list?", "Clear", function () { store(REVIEW_KEY, []); openReviewList(); });
+    };
+    Array.prototype.forEach.call(sec.querySelectorAll(".m180-rtog"), function (b) {
+      b.onclick = function () {
+        removeReview(b.getAttribute("data-k"));
+        var li = b.closest("li"); li.parentNode.removeChild(li);
+        if (!reviewList().length) openReviewList();
+        else $("m180RevPractice").textContent = "Practice these " + reviewList().length + " question" + (reviewList().length > 1 ? "s" : "");
+      };
+    });
   }
 
   /* ---------- init ---------- */
