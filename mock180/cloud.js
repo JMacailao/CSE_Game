@@ -8,7 +8,10 @@
   var SDK = "https://www.gstatic.com/firebasejs/10.12.5/";
   var cfg = window.CSE180_FIREBASE_CONFIG;
 
+  // Browsers inside Facebook, Messenger, Instagram, etc. can't do Google sign-in.
+  var inApp = /FBAN|FBAV|FB_IAB|Messenger|Instagram|Line\/|MicroMessenger|TikTok|musical_ly|Snapchat|; wv\)/i.test(navigator.userAgent || "");
   var cloud = D.cloud = {
+    inApp: inApp,
     available: !!(cfg && cfg.apiKey),
     ready: false, user: null, status: "", error: "", info: "",
     signIn: function () {}, signOut: function () {},
@@ -33,6 +36,9 @@
   function friendly(e) {
     var c = (e && e.code) || "";
     if (c === "auth/popup-closed-by-user" || c === "auth/cancelled-popup-request") return "";
+    if (c === "auth/popup-blocked") return "Your browser blocked the Google sign-in window. Allow pop-ups for this site and try again, or sign in with email below.";
+    if (c === "auth/operation-not-supported-in-this-environment" || c === "auth/web-storage-unsupported" || /initial state/i.test((e && e.message) || ""))
+      return "Google sign-in doesn't work in this browser. Open the site in Chrome or Safari, or sign in with email below.";
     if (c === "auth/unauthorized-domain") return "This website is not yet allowed to sign in. Add it under Firebase Authentication → Settings → Authorized domains.";
     if (c === "auth/operation-not-allowed") return "Google sign-in is not turned on in Firebase Authentication yet.";
     if (c === "auth/network-request-failed" || c === "unavailable") return "No internet connection. Your list is still saved on this phone.";
@@ -93,8 +99,9 @@
     var provider = new firebase.auth.GoogleAuthProvider();
     provider.setCustomParameters({ prompt: "select_account" });
     setStatus("signing-in");
+    // Popup only: redirect sign-in breaks on phones that block cross-site storage
+    // ("missing initial state"), because the site and the sign-in page are on different domains.
     auth.signInWithPopup(provider).catch(function (e) {
-      if (e && (e.code === "auth/popup-blocked" || e.code === "auth/operation-not-supported-in-this-environment")) return auth.signInWithRedirect(provider);
       setStatus(cloud.user ? "synced" : "", friendly(e));
     });
   };
@@ -130,7 +137,6 @@
       auth = firebase.auth();
       db = firebase.firestore();
       try { db.enablePersistence({ synchronizeTabs: true }).catch(function () {}); } catch (e) { /* optional */ }
-      auth.getRedirectResult().catch(function (e) { setStatus("", friendly(e)); });
       auth.onAuthStateChanged(function (u) {
         cloud.ready = true;
         cloud.user = u ? { uid: u.uid, name: u.displayName || u.email || "Google user", email: u.email || "", photo: u.photoURL || "" } : null;
